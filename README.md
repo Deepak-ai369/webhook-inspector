@@ -1,5 +1,7 @@
 # webhook-inspector
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Testing webhooks locally means guessing what Stripe or GitHub actually sent. This is a tiny local server that records every webhook it receives and lets you replay one to your own app as many times as you want.
 
 - `ANY /hook/<anything>`: captures method, path, headers and body
@@ -18,3 +20,7 @@ curl -X POST -H 'Content-Type: application/json' -d '{"event":"paid"}' localhost
 curl localhost:8080/requests
 curl -X POST "localhost:8080/replay/1?target=http://localhost:3000/webhooks"
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
