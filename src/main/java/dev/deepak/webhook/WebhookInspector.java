@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Local webhook inspector. Point any webhook sender at http://localhost:8080/hook/anything.
@@ -24,6 +25,8 @@ public class WebhookInspector {
     }
 
     static final List<Captured> store = new CopyOnWriteArrayList<>();
+
+    static final AtomicInteger nextId = new AtomicInteger(1);
 
     static String esc(String s) { return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"); }
 
@@ -61,11 +64,22 @@ public class WebhookInspector {
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             Map<String, String> headers = new LinkedHashMap<>();
             ex.getRequestHeaders().forEach((k, v) -> headers.put(k, String.join(",", v)));
-            Captured c = new Captured(store.size() + 1, Instant.now().toString(), ex.getRequestMethod(), ex.getRequestURI().getPath(), headers, body);
+            Captured c = new Captured(nextId.getAndIncrement(), Instant.now().toString(), ex.getRequestMethod(), ex.getRequestURI().getPath(), headers, body);
             store.add(c);
             send(ex, 200, "{\"received\":" + c.id() + "}");
         });
         server.createContext("/requests", ex -> {
+            if ("DELETE".equals(ex.getRequestMethod())) {
+                // HttpServer contexts match prefixes. Only the collection can be cleared.
+                if (!"/requests".equals(ex.getRequestURI().getRawPath())) {
+                    send(ex, 404, "{\"error\":\"not found\"}");
+                    return;
+                }
+                store.clear();
+                ex.sendResponseHeaders(204, -1);
+                ex.close();
+                return;
+            }
             StringBuilder b = new StringBuilder("[");
             for (Captured c : store) { if (b.length() > 1) b.append(','); b.append(json(c)); }
             send(ex, 200, b.append(']').toString());
@@ -74,8 +88,8 @@ public class WebhookInspector {
             try {
                 int id = Integer.parseInt(ex.getRequestURI().getPath().substring("/replay/".length()));
                 String target = query(ex, "target");
-                if (target == null || id < 1 || id > store.size()) { send(ex, 400, "{\"error\":\"need valid id and ?target=URL\"}"); return; }
-                Captured c = store.get(id - 1);
+                Captured c = store.stream().filter(item -> item.id() == id).findFirst().orElse(null);
+                if (target == null || c == null) { send(ex, 400, "{\"error\":\"need valid id and ?target=URL\"}"); return; }
                 HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(target)).method(c.method(), HttpRequest.BodyPublishers.ofString(c.body()));
                 String ct = c.headers().getOrDefault("Content-type", c.headers().get("Content-Type"));
                 if (ct != null) rb.header("Content-Type", ct);

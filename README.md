@@ -6,6 +6,7 @@ Testing webhooks locally means guessing what Stripe or GitHub actually sent. Thi
 
 - `ANY /hook/<anything>`: captures method, path, headers and body
 - `GET /requests`: JSON list of everything captured
+- `DELETE /requests`: clears all captures and returns 204, even if empty. New captures get fresh IDs so old replay links stay invalid.
 - `POST /replay/<id>?target=<url>`: re-sends request `<id>` to `<url>`
 
 Data is kept in memory only. To receive webhooks from the internet, put a tunnel (for example ngrok) in front of it. No dependencies, Java 11+.
